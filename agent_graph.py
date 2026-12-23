@@ -9,6 +9,7 @@ class FinanceState(TypedDict):
     question: str
     df: Any
     intent: str
+    classification: dict
     answer: str
 
 
@@ -16,7 +17,8 @@ def classify_question(state: FinanceState):
     """Use Ollama to identify the question intent."""
     result = understand_question(state["question"])
     return {
-        "intent": result.get("intent", "unknown")
+        "intent": result.get("intent", "unknown"),
+        "classification": result
     }
 
 
@@ -39,7 +41,7 @@ def route_question(state: FinanceState):
 
 def finance_calculation(state: FinanceState):
     """Execute the financial calculation."""
-    answer = ask_finance_agent(state["question"], state["df"])
+    answer = ask_finance_agent(state["question"], state["df"],classification=state["classification"])
     return {"answer": answer}
 
 
@@ -74,11 +76,12 @@ builder.add_edge("unsupported", END)
 finance_graph = builder.compile()
 
 
-def run_finance_agent(question: str, df: Any) -> str:
+def run_finance_agent(question, df):
     result = finance_graph.invoke({
         "question": question,
         "df": df,
         "intent": "",
+        "classification": {},
         "answer": "",
     })
     return result["answer"]

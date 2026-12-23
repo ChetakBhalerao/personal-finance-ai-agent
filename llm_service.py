@@ -10,6 +10,7 @@ def understand_question(question):
     """
     Use the LLM to classify the user's question into intent, month, year, and category.
     """
+    print("ollama calling with question:", question)
     system_prompt = """
 You are a financial question classification assistant.
 
