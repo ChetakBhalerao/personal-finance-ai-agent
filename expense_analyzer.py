@@ -32,6 +32,15 @@ def prepare_expenses(df):
     df["Date"] = pd.to_datetime(df["Date"], errors="coerce")
     df["Amount"] = pd.to_numeric(df["Amount"], errors="coerce")
     df = df.dropna(subset=["Date", "Amount"])
+    # Normalize category names by stripping whitespace
+    df["Category"] = (
+        df["Category"]
+        .fillna("Uncategorized")
+        .astype(str)
+        .str.title()
+        .str.strip()
+        .str.replace(r"\s+", " ", regex=True)
+    )
     df = df[df["Amount"] > 0]
     return df
 

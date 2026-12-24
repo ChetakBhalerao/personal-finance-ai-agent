@@ -3,13 +3,16 @@ from llm_service import understand_question
 from expense_analyzer import prepare_expenses
 
 
-def ask_finance_agent(question, df):
+def ask_finance_agent(question, df, classification=None):
     data = prepare_expenses(df)
     if data.empty:
         return "No valid expense data found."
-
-    # LLM understands the question
-    result = understand_question(question)
+    #reuse the classification from Langgraph when available, otherwise classify the question
+    if classification is not None:
+        result = classification
+    else:
+        # LLM understands the question
+        result = understand_question(question)
     intent = result.get("intent")
     category = result.get("category")
     month = result.get("month")

@@ -1,13 +1,20 @@
 import pandas as pd
 import pymupdf
 import streamlit as st
-import pandas as pd
 
 from agent_graph import run_finance_agent
-from ai_finance_agent import ask_finance_agent
-from finance_qa import answer_finance_question
-from expense_analyzer import (get_category_expenses, get_last_month_expenses, get_monthly_expenses)
+from expense_analyzer import (
+    get_category_expenses,
+    get_last_month_expenses,
+    get_monthly_expenses,
+)
+from insurance_rag import (
+    ask_insurance_question,
+    collection,
+    index_insurance_document,
+)
 from pii_masking import mask_sensitive_data
+
 st.set_page_config(
     page_title="Personal Finance AI Agent",
     page_icon="💰",
@@ -37,16 +44,21 @@ if page == "Dashboard":
     col1, col2, col3 = st.columns(3)
 
     with col1:
-        st.metric("Monthly Expenses", "₹0")
+        if "expense_df" in st.session_state:
+            try:
+                last_month_val = get_last_month_expenses(st.session_state["expense_df"])
+                st.metric("Last Month Expenses", f"₹{last_month_val:,.2f}")
+            except ValueError:
+                st.metric("Last Month Expenses", "₹0")
+        else:
+            st.metric("Last Month Expenses", "₹0")
 
     with col2:
         st.metric("Credit Card Outstanding", "₹0")
 
     with col3:
-        st.metric("Insurance Premium", "₹0")
+        st.metric("Indexed Insurance Chunks", f"{collection.count()}")
 
-    st.info("Upload your financial documents to begin analysis.")
-    # Expense Analytics
     st.divider()
     st.subheader("Expense Analytics")
 
@@ -54,9 +66,6 @@ if page == "Dashboard":
         df = st.session_state["expense_df"]
 
         try:
-            last_month_total = get_last_month_expenses(df)
-            st.metric("Last Month Expenses", f"₹{last_month_total:,.2f}")
-
             monthly_expenses = get_monthly_expenses(df)
             st.subheader("Monthly Expense Trend")
             st.line_chart(monthly_expenses.set_index("Month")["Amount"])
@@ -68,7 +77,7 @@ if page == "Dashboard":
         except ValueError as error:
             st.error(str(error))
     else:
-        st.info("Upload an expense file to view analytics.")
+        st.info("Upload an expense file in 'Upload Documents' to view analytics.")
 
 
 # Document Upload
@@ -79,8 +88,8 @@ elif page == "Upload Documents":
         "Select Document Type",
         [
             "Expense Sheet",
-            "Credit Card Statement",
             "Insurance Document",
+            "Credit Card Statement",
             "Bank Statement",
         ],
     )
@@ -106,7 +115,6 @@ elif page == "Upload Documents":
 
             elif file_name.endswith(".xlsx"):
                 df = pd.read_excel(uploaded_file)
-                st.write("excel columns", df.columns.tolist())
                 st.session_state["expense_df"] = df
                 st.subheader("Document Preview")
                 masked_df = df.astype(str).map(mask_sensitive_data)
@@ -114,38 +122,68 @@ elif page == "Upload Documents":
 
             elif file_name.endswith(".pdf"):
                 pdf_bytes = uploaded_file.getvalue()
-                document = pymupdf.open(stream=pdf_bytes, filetype="pdf")
-                text = "\n".join(page.get_text() for page in document)
-                document.close()
 
-                st.subheader("Extracted PDF Text")
-                st.text_area("Document Content", mask_sensitive_data(text)[:5000], height=300)
+                if document_type == "Insurance Document":
+                    if st.button("Process & Index Insurance Document"):
+                        with st.spinner("Extracting tables and indexing policy into ChromaDB..."):
+                            chunks = index_insurance_document(pdf_bytes)
+                        st.success(f"Document processed and indexed {chunks} chunks into ChromaDB.")
+                else:
+                    document = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+                    text = "\n".join(page.get_text() for page in document)
+                    document.close()
+
+                    st.subheader("Extracted PDF Text")
+                    st.text_area(
+                        "Document Content",
+                        mask_sensitive_data(text)[:5000],
+                        height=300,
+                    )
 
         except Exception as e:
             st.error(f"Unable to process this document. Please check its format. ({e})")
 
-# AI Assistant
-elif page == "AI Assistant":
-    st.header("Personal Finance Assistant")
 
-    st.write("Ask questions about your uploaded expense data.")
+# Unified AI Assistant (Expenses + Insurance via LangGraph)
+elif page == "AI Assistant":
+    st.header("Unified Personal Finance & Insurance Assistant")
+    st.write(
+        "Ask questions about your **expenses** (Pandas) or your **insurance policy** "
+        "(ChromaDB + Ollama) from one interface."
+    )
+
+    # Status indicators for loaded sources
+    col1, col2 = st.columns(2)
+    with col1:
+        if "expense_df" in st.session_state:
+            st.info(f"Expense Sheet Ready ({len(st.session_state['expense_df'])} rows)")
+        else:
+            st.warning("No Expense Sheet uploaded yet")
+    with col2:
+        indexed_chunks = collection.count()
+        if indexed_chunks > 0:
+            st.info(f"Insurance Policy Ready ({indexed_chunks} chunks indexed)")
+        else:
+            st.warning("No Insurance PDF indexed yet")
 
     question = st.text_input(
         "Ask your question",
-        placeholder="What were my expenses last month?",
+        placeholder="e.g., What were my expenses last month? OR What is the total family floater sum insured?",
     )
 
     if st.button("Ask"):
         if not question.strip():
             st.warning("Please enter a question.")
-        elif "expense_df" not in st.session_state:
-            st.warning("Please upload an expense Excel file first.")
         else:
             try:
-                answer = run_finance_agent(
-                    question,
-                    st.session_state["expense_df"],
+                with st.spinner("Classifying intent and routing via LangGraph..."):
+                    df = st.session_state.get("expense_df")
+                    result = run_finance_agent(question, df=df)
+
+                st.caption(
+                    f"Detected Intent: `{result['intent']}` | "
+                    f"Routed Tool: **{result['route_used']}**"
                 )
-                st.success(answer)
-            except ValueError as error:
-                st.error(str(error))
+                st.success(result["answer"])
+            except Exception as error:
+                st.error(f"Error processing question: {error}")
