@@ -1,7 +1,5 @@
 import json
-
 from ollama import chat
-
 
 MODEL_NAME = "llama3.2:3b"
 
@@ -10,14 +8,12 @@ def understand_question(question):
     """
     Use the LLM to classify the user's question into intent, month, year, and category.
     """
-    print("ollama calling with question:", question)
     system_prompt = """
-You are a financial question classification assistant.
+You are a financial and insurance question classification assistant.
 
 Identify the user's intent, month, year, and category.
 
 Supported intents:
-
 - last_month_expense
 - total_expense
 - highest_category
@@ -25,31 +21,33 @@ Supported intents:
 - category_expense
 - monthly_expense
 - compare_months
+- insurance_query
 - unknown
 
 Return ONLY valid JSON.
 
 Examples:
 
-question: which month had the highest expenses?
+Question: which month had the highest expenses?
 Response:
 {
   "intent": "highest_expense_month",
   "month": null,
-  "year": null, 
+  "year": null,
   "category": null
 }
 
-question: Compare August and September 2026 expenses.
+Question: Compare August and September 2026 expenses.
 Response:
 {
-    "intent": "compare_months",
-    "month1": 8,
-    "year1": 2026,
-    "month2": 9,
-    "year2": 2026,
-    "category": null
+  "intent": "compare_months",
+  "month1": 8,
+  "year1": 2026,
+  "month2": 9,
+  "year2": 2026,
+  "category": null
 }
+
 Question: What were my expenses in August 2026?
 Response:
 {
@@ -68,43 +66,39 @@ Response:
   "category": "Food"
 }
 
-Question: What were my expenses last month?
+Question: What is the total family floater sum insured?
 Response:
 {
-  "intent": "last_month_expense",
+  "intent": "insurance_query",
   "month": null,
   "year": null,
   "category": null
 }
 
-Question: What is my total expense?
+Question: Does my policy cover air ambulance or pre-existing diseases?
 Response:
 {
-  "intent": "total_expense",
+  "intent": "insurance_query",
   "month": null,
   "year": null,
   "category": null
 }
 
-Question: Which category has the highest expenses?
+Question: What is my policy expiry date or Booster+ sum insured?
 Response:
 {
-  "intent": "highest_category",
+  "intent": "insurance_query",
   "month": null,
   "year": null,
   "category": null
 }
 
 Rules:
-
-January = 1, February = 2, ..., December = 12.
-If a year is not specified, return year as null.
-If the user asks which month had the highest,maximum ,or most expenses without specifying compare, return intent as "highest_expense_month".
-if one year applies to both months, use the same year for both months.
-If the user specifies a month without a year, return year as null.
-return only the JSON object, do not include any additional text or explanation.
-Do not calculate financial amounts.
-Do not invent missing information.
+- Use "insurance_query" for any question about health insurance, sum insured, family floater, policy coverage, exclusions, waiting period, claims, premium receipt, or policy schedule.
+- January = 1, February = 2, ..., December = 12.
+- If a year is not specified, return year as null.
+- Return only the JSON object, do not include any additional text or explanation.
+- Do not calculate financial amounts or invent missing information.
 """
 
     response = chat(
@@ -114,8 +108,18 @@ Do not invent missing information.
             {"role": "user", "content": question},
         ],
         format="json",
-        options={"temperature": 0},
+        options={
+            "temperature": 0,
+            "num_gpu": 0,
+        },
     )
 
-    result = json.loads(response.message.content)
-    return result
+    try:
+        return json.loads(response.message.content)
+    except json.JSONDecodeError:
+        return {
+            "intent": "unknown",
+            "month": None,
+            "year": None,
+            "category": None,
+        }
