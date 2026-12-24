@@ -20,3 +20,9 @@ chroma_db/
 
 # Allow synthetic portfolio sample data
 !sample_data/*.csv
+structured_policy.json
+# Local validated insurance policy JSON
+structured_policy.json
+
+# Local validated insurance policy JSON
+structured_policy.json

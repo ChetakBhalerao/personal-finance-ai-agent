@@ -3,6 +3,7 @@ import chromadb
 import ollama
 import pymupdf
 from pii_masking import mask_sensitive_data
+from policy_extractor import extract_structured_policy, load_structured_policy
 
 EMBED_MODEL = "nomic-embed-text"
 CHAT_MODEL = "llama3.2:3b"
@@ -60,7 +61,11 @@ def split_text(text, chunk_size=800, overlap=150):
 def index_insurance_document(pdf_bytes):
     """Create embeddings and index an insurance PDF."""
     pages = extract_pdf_pages(pdf_bytes)
-
+    structured_policy = None
+    try:
+        structured_policy = extract_structured_policy(pages)
+    except Exception as val_err:
+        print(f"Structured extraction warning: {val_err}")
     # Debug extracted pages using synthetic document only
     print("\nPDF extraction debug:")
     keywords = ["10,00,000", "1000000", "10 lakh", "sum insured", "policy schedule"]
@@ -228,3 +233,35 @@ Rules:
         },
     )
     return response.message.content
+
+def answer_structured_policy_question(question: str) -> str:
+    """Answer schedule/numerical policy questions from validated Pydantic schema, falling back to RAG."""
+    policy = load_structured_policy()
+    if policy is None:
+        return ask_insurance_question(question)
+
+    q = question.lower()
+    if any(k in q for k in ["sum insured", "coverage", "floater", "booster", "safeguard"]):
+        addon_text = (
+            ", ".join(f"{a.name} ₹{a.amount:,.0f}" for a in policy.addons)
+            if policy.addons
+            else "None"
+        )
+        return (
+            f"- **Plan Type:** {policy.plan_type or 'N/A'} (shared across {policy.insured_member_count} members)\n"
+            f"- **Base Sum Insured:** ₹{policy.base_sum_insured:,.0f}\n"
+            f"- **Add-ons & Bonus:** {addon_text}\n"
+            f"- **Validated Total Coverage:** ₹{policy.total_sum_insured:,.0f} (Page {policy.source_page})"
+        )
+
+    if any(k in q for k in ["expiry", "expire", "valid", "renewal", "start date", "period"]):
+        return (
+            f"- **Policy Period:** {policy.policy_start_date or 'N/A'} to **{policy.policy_expiry_date or 'N/A'}** "
+            f"(Page {policy.source_page})"
+        )
+
+    if "premium" in q and policy.gross_premium is not None:
+        return f"- **Gross Premium Paid:** ₹{policy.gross_premium:,.2f} (Page {policy.source_page})"
+
+    # For open-ended policy wording (exclusions, waiting periods, diseases), use ChromaDB RAG
+    return ask_insurance_question(question)

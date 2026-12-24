@@ -4,6 +4,8 @@ from langgraph.graph import END, START, StateGraph
 from ai_finance_agent import ask_finance_agent
 from insurance_rag import ask_insurance_question
 from llm_service import understand_question
+from insurance_rag import answer_structured_policy_question
+
 
 
 class FinanceState(TypedDict):
@@ -14,6 +16,14 @@ class FinanceState(TypedDict):
     route_used: str
     answer: str
 
+
+def insurance_rag_node(state: FinanceState):
+    """Answer via validated Pydantic policy schedule first, falling back to ChromaDB RAG."""
+    answer = answer_structured_policy_question(state["question"])
+    return {
+        "route_used": "Insurance Structured Store + ChromaDB RAG",
+        "answer": answer,
+    }
 
 def classify_question(state: FinanceState):
     """Use Ollama to identify the question intent."""
