@@ -17,3 +17,6 @@ chroma_db/
 .env
 .vscode/
 .DS_Store
+
+# Allow synthetic portfolio sample data
+!sample_data/*.csv
