@@ -37,32 +37,3 @@ flowchart TD
     PandasNode --> Response([Unified Streamlit Response<br/>Answer + Detected Intent + Tool Used])
     RAGNode --> Response
     FallbackNode --> Response
-
-
-
-
-
-
-personal-finance-ai-agent/
-├── .github/
-│   └── workflows/
-│       └── tests.yml              # GitHub Actions CI workflow running pytest
-├── tests/
-│   ├── conftest.py                # Pytest root path configuration
-│   ├── test_agent_graph.py        # LangGraph routing & tool dispatch tests
-│   ├── test_expense_analyzer.py   # Pandas cleaning & aggregation tests
-│   ├── test_insurance_rag.py      # Chunking & ChromaDB RAG retrieval tests
-│   └── test_pii_masking.py        # Indian PII redaction & currency safety tests
-├── agent_graph.py                 # LangGraph state machine & conditional routing
-├── ai_finance_agent.py            # Deterministic Pandas financial query handlers
-├── app.py                         # Multi-page Streamlit UI (Dashboard, Upload, AI Assistant)
-├── expense_analyzer.py            # Data normalization & expense metric helpers
-├── insurance_rag.py               # PyMuPDF table extraction, ChromaDB indexing & RAG QA
-├── llm_service.py                 # Ollama structured JSON intent classification
-├── pii_masking.py                 # Regex-based Indian PII sanitization
-├── requirements.txt               # Python dependencies
-└── .gitignore                     # Excludes .venv, chroma_db, and personal documents
-
-
-
-
