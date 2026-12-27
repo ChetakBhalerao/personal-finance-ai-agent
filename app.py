@@ -2,6 +2,13 @@ import pandas as pd
 import pymupdf
 import streamlit as st
 
+import sys
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent  # Use .parent.parent inside evals/run_evals.py
+for pkg in ("src", "src/ingestion", "src/warehouse", "src/privacy", "src/insurance", "src/agent"):
+    sys.path.insert(0, str(ROOT_DIR / pkg))
+
 from agent_graph import run_finance_agent
 from expense_analyzer import (
     get_category_expenses,

@@ -3,11 +3,13 @@ import json
 import sys
 from pathlib import Path
 
+ROOT_DIR = Path(__file__).resolve().parent.parent
+for pkg in ("", "src", "src/ingestion", "src/warehouse", "src/privacy", "src/insurance", "src/agent"):
+    sys.path.insert(0, str(ROOT_DIR / pkg))
+
+
 import pandas as pd
 from pydantic import ValidationError
-
-ROOT_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT_DIR))
 
 from ai_finance_agent import ask_finance_agent
 from pii_masking import mask_sensitive_data, mask_statement_description
