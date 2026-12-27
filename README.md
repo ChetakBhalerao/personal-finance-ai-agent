@@ -55,6 +55,10 @@ flowchart TD
 
 ## Project Structure
 
+---
+
+## Project Structure
+
 ```text
 
 
@@ -120,7 +124,7 @@ dim_policy
 
 1. Clone & Install Dependencies
 
-bash
+```bash
 git clone https://github.com<YOUR_GITHUB_USERNAME>/personal-finance-ai-agent.git
 cd personal-finance-ai-agent
 
@@ -132,20 +136,23 @@ source .venv/bin/activate
 
 pip install -r requirements.txt
 python -m spacy download en_core_web_sm
+```
 
 2. Configure Local Ollama Models
 
 Download and start Ollama, then pull the local chat and embedding models:
-bash
+```bash
 ollama pull llama3.2:3b
 ollama pull nomic-embed-text
 ollama serve
+```
 
 3. Configure Environment & Gmail OAuth2 (Optional for Auto-Sync)
 
 Create a .env file in the project root for password-protected PDF statements:
-env
+```env
 AXIS_PDF_PASSWORD=your_statement_password
+```
 To enable one-click Sync Axis Statements from Gmail:
 1. Enable the Gmail API in Google Cloud Console.
 2. Create an OAuth 2.0 Desktop Client ID, download the JSON file as credentials.json, and place it in the project root.
@@ -153,8 +160,9 @@ To enable one-click Sync Axis Statements from Gmail:
 
 4. Launch the Streamlit Application
 
-bash
+```bash
 streamlit run app.py
+```
 • Dashboard: View latest monthly spend, live Credit Card outstanding from DuckDB, indexed insurance chunks, monthly spend trends, and category bar charts.
 • Upload Documents: Upload CSV/Excel expense sheets or health insurance PDFs for table-aware ChromaDB indexing and Pydantic schedule validation.
 • AI Assistant: Ask natural-language questions across all data sources:
@@ -166,7 +174,7 @@ streamlit run app.py
 
 🧪 Running Tests & Evaluation Benchmarks
 
-bash
+```bash
 # 1. Run unit tests (offline, mocked LLM/ChromaDB)
 pytest -v
 
@@ -175,3 +183,4 @@ python evals/run_evals.py
 
 # 3. Run full end-to-end evals including live Ollama intent classification
 python evals/run_evals.py --live
+```
