@@ -49,6 +49,13 @@ flowchart TD
     Pandas --> Response([Grounded Answer + Route Trace])
     DimPol --> Response
     Chroma --> Response
+```
+
+---
+
+## Project Structure
+
+```text
 
 
 
@@ -86,6 +93,7 @@ personal-finance-ai-agent/
 ├── pyproject.toml                  # Pytest pythonpath configuration
 ├── requirements.txt                # Project dependencies
 └── .gitignore                      # Excludes local DBs, PDFs, OAuth tokens & .env
+```
 
 
 
@@ -124,7 +132,6 @@ source .venv/bin/activate
 
 pip install -r requirements.txt
 python -m spacy download en_core_web_sm
-Use code with caution.
 
 2. Configure Local Ollama Models
 
@@ -133,14 +140,12 @@ bash
 ollama pull llama3.2:3b
 ollama pull nomic-embed-text
 ollama serve
-Use code with caution.
 
 3. Configure Environment & Gmail OAuth2 (Optional for Auto-Sync)
 
 Create a .env file in the project root for password-protected PDF statements:
 env
 AXIS_PDF_PASSWORD=your_statement_password
-Use code with caution.
 To enable one-click Sync Axis Statements from Gmail:
 1. Enable the Gmail API in Google Cloud Console.
 2. Create an OAuth 2.0 Desktop Client ID, download the JSON file as credentials.json, and place it in the project root.
@@ -150,7 +155,6 @@ To enable one-click Sync Axis Statements from Gmail:
 
 bash
 streamlit run app.py
-Use code with caution.
 • Dashboard: View latest monthly spend, live Credit Card outstanding from DuckDB, indexed insurance chunks, monthly spend trends, and category bar charts.
 • Upload Documents: Upload CSV/Excel expense sheets or health insurance PDFs for table-aware ChromaDB indexing and Pydantic schedule validation.
 • AI Assistant: Ask natural-language questions across all data sources:
