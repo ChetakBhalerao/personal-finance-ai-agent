@@ -22,6 +22,7 @@ Supported intents:
 - monthly_expense
 - compare_months
 - insurance_query
+- payee_lookup
 - unknown
 
 Return ONLY valid JSON.
@@ -92,6 +93,25 @@ Response:
   "year": null,
   "category": null
 }
+Question: How much did I pay Chetak Bhalerao?
+Response:
+{
+  "intent": "payee_lookup",
+  "month": null,
+  "year": null,
+  "category": null,
+  "payee": "Chetak Bhalerao"
+}
+
+Question: Who did I pay in November 2026?
+Response:
+{
+  "intent": "payee_lookup",
+  "month": 11,
+  "year": 2026,
+  "category": null,
+  "payee": null
+}
 
 Rules:
 - Use "insurance_query" for any question about health insurance, sum insured, family floater, policy coverage, exclusions, waiting period, claims, premium receipt, or policy schedule.
@@ -99,6 +119,7 @@ Rules:
 - If a year is not specified, return year as null.
 - Return only the JSON object, do not include any additional text or explanation.
 - Do not calculate financial amounts or invent missing information.
+- Use "payee_lookup" when the user asks who they paid, lists recipients/merchants, or asks how much was paid to a specific person or merchant (set "payee" to the person/merchant name, or null if asking broadly "who did I pay").
 """
 
     response = chat(
@@ -122,4 +143,5 @@ Rules:
             "month": None,
             "year": None,
             "category": None,
+            "payee": None,
         }

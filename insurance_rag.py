@@ -247,12 +247,19 @@ def answer_structured_policy_question(question: str) -> str:
             if policy.addons
             else "None"
         )
+        plan_label = policy.plan_type or "Standard"
+        if policy.insured_member_count > 1 and "floater" in plan_label.lower():
+            member_note = f"shared across {policy.insured_member_count} members"
+        else:
+            member_note = f"{policy.insured_member_count} member(s)"
+
         return (
-            f"- **Plan Type:** {policy.plan_type or 'N/A'} (shared across {policy.insured_member_count} members)\n"
+            f"- **Plan Type:** {plan_label} ({member_note})\n"
             f"- **Base Sum Insured:** ₹{policy.base_sum_insured:,.0f}\n"
             f"- **Add-ons & Bonus:** {addon_text}\n"
             f"- **Validated Total Coverage:** ₹{policy.total_sum_insured:,.0f} (Page {policy.source_page})"
         )
+
 
     if any(k in q for k in ["expiry", "expire", "valid", "renewal", "start date", "period"]):
         return (

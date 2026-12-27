@@ -2,10 +2,8 @@ from typing import Any, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from ai_finance_agent import ask_finance_agent
-from insurance_rag import ask_insurance_question
-from llm_service import understand_question
 from insurance_rag import answer_structured_policy_question
-
+from llm_service import understand_question
 
 
 class FinanceState(TypedDict):
@@ -17,14 +15,6 @@ class FinanceState(TypedDict):
     answer: str
 
 
-def insurance_rag_node(state: FinanceState):
-    """Answer via validated Pydantic policy schedule first, falling back to ChromaDB RAG."""
-    answer = answer_structured_policy_question(state["question"])
-    return {
-        "route_used": "Insurance Structured Store + ChromaDB RAG",
-        "answer": answer,
-    }
-
 def classify_question(state: FinanceState):
     """Use Ollama to identify the question intent."""
     result = understand_question(state["question"])
@@ -35,7 +25,7 @@ def classify_question(state: FinanceState):
 
 
 def route_question(state: FinanceState):
-    """Route to Expense Analytics (Pandas), Insurance RAG (ChromaDB), or fallback."""
+    """Route to Expense Analytics (Pandas), Insurance Structured/RAG, or fallback."""
     intent = state["intent"]
     expense_intents = {
         "monthly_expense",
@@ -45,6 +35,7 @@ def route_question(state: FinanceState):
         "highest_category",
         "category_expense",
         "compare_months",
+        "payee_lookup",
     }
     if intent in expense_intents:
         return "finance_calculation"
@@ -59,7 +50,7 @@ def finance_calculation(state: FinanceState):
     if df is None or df.empty:
         return {
             "route_used": "Expense Analytics (Pandas)",
-            "answer": "Please upload an expense CSV or Excel file first to analyze your expenses.",
+            "answer": "Please sync your Axis Bank statements or upload an expense file first.",
         }
 
     answer = ask_finance_agent(
@@ -74,10 +65,10 @@ def finance_calculation(state: FinanceState):
 
 
 def insurance_rag_node(state: FinanceState):
-    """Retrieve relevant insurance chunks from ChromaDB and answer via Ollama."""
-    answer = ask_insurance_question(state["question"])
+    """Answer via validated Pydantic policy schedule first, falling back to ChromaDB RAG."""
+    answer = answer_structured_policy_question(state["question"])
     return {
-        "route_used": "Insurance RAG (ChromaDB + Ollama)",
+        "route_used": "Insurance Structured Store + ChromaDB RAG",
         "answer": answer,
     }
 
@@ -87,7 +78,7 @@ def unsupported_question(state: FinanceState):
     return {
         "route_used": "Fallback",
         "answer": (
-            "I can answer questions about your **expenses** (totals, categories, monthly trends, comparisons) "
+            "I can answer questions about your **expenses** (totals, categories, monthly trends, comparisons, payees) "
             "or your **insurance policy** (sum insured, coverage, exclusions, policy schedule)."
         ),
     }

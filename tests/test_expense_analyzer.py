@@ -20,7 +20,7 @@ def sample_expenses_df():
 def test_prepare_expenses_cleans_and_filters(sample_expenses_df):
     cleaned = prepare_expenses(sample_expenses_df)
 
-    assert list(cleaned.columns) == ["Date", "Category", "Amount"]
+    assert list(cleaned.columns) == ["Date", "Category", "Amount", "Description"]
     assert len(cleaned) == 3
     assert set(cleaned["Category"]) == {"Food", "Travel"}
 

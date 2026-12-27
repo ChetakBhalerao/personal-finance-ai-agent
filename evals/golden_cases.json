@@ -1,0 +1,51 @@
+{
+  "pii_cases": [
+    {
+      "name": "upi_ref_and_payee_preserved",
+      "mode": "statement",
+      "input": "UPI/P2A/999000111222/ANITA DESHMUKH/UPI/HDFC BANK LTD",
+      "must_contain": ["[MASKED_ACCOUNT]", "ANITA DESHMUKH"],
+      "must_not_contain": ["999000111222"]
+    },
+    {
+      "name": "loan_id_with_underscore_masked",
+      "mode": "statement",
+      "input": "XYZ001122334455_EMI_01-11-2026_ROHAN KULKARNI",
+      "must_contain": ["[MASKED_ACCOUNT]", "ROHAN KULKARNI"],
+      "must_not_contain": ["XYZ001122334455"]
+    },
+    {
+      "name": "policy_pan_aadhaar_mobile_masked_inr_kept",
+      "mode": "policy",
+      "input": "Proposer Vikram Joshi PAN ABCDE1234F Aadhaar 2345 6789 0123 Mobile +91-9876543210 Base Sum Insured INR 10,00,000",
+      "must_contain": ["[MASKED_PERSON]", "[MASKED_PAN]", "[MASKED_AADHAAR]", "[MASKED_MOBILE]", "10,00,000"],
+      "must_not_contain": ["ABCDE1234F", "2345 6789 0123", "9876543210"]
+    }
+  ],
+  "finance_math_cases": [
+    {
+      "name": "monthly_expense_nov_2026",
+      "classification": {"intent": "monthly_expense", "month": 11, "year": 2026, "category": null},
+      "expected_substrings": ["November 2026", "₹4,650.00"]
+    },
+    {
+      "name": "compare_oct_nov_2026",
+      "classification": {"intent": "compare_months", "month1": 10, "year1": 2026, "month2": 11, "year2": 2026, "category": null},
+      "expected_substrings": ["October 2026: ₹3,000.00", "November 2026: ₹4,650.00", "₹1,650.00", "increased by 55.00%"]
+    },
+    {
+      "name": "grouped_upi_payee_lookup",
+      "classification": {"intent": "payee_lookup", "month": 11, "year": 2026, "category": null, "payee": null},
+      "expected_substrings": ["ANITA DESHMUKH", "₹1,450.00 (2 txn)"]
+    }
+  ],
+  "intent_routing_cases": [
+    {"question": "What were my expenses in October 2026?", "expected_intent": "monthly_expense"},
+    {"question": "Compare October and November 2026 expenses", "expected_intent": "compare_months"},
+    {"question": "Who did I pay in November 2026?", "expected_intent": "payee_lookup"},
+    {"question": "How much did I pay Rohan Kulkarni?", "expected_intent": "payee_lookup"},
+    {"question": "Which category had the highest spending?", "expected_intent": "highest_category"},
+    {"question": "What is my total family floater sum insured?", "expected_intent": "insurance_query"},
+    {"question": "When does my health insurance policy expire?", "expected_intent": "insurance_query"}
+  ]
+}

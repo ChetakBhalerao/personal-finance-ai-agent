@@ -40,14 +40,14 @@ def test_routes_insurance_intent_to_rag(monkeypatch):
     )
     monkeypatch.setattr(
         agent_graph,
-        "ask_insurance_question",
+        "answer_structured_policy_question",
         lambda q: "- **Base Sum Insured:** INR 10,00,000 (Page 3)",
     )
 
     result = agent_graph.run_finance_agent("What is my sum insured?", df=None)
 
     assert result["intent"] == "insurance_query"
-    assert result["route_used"] == "Insurance RAG (ChromaDB + Ollama)"
+    assert result["route_used"] == "Insurance Structured Store + ChromaDB RAG"
     assert "10,00,000" in result["answer"]
 
 

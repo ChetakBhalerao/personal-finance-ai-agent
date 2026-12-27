@@ -2,7 +2,7 @@ import pandas as pd
 
 
 def prepare_expenses(df):
-    """Validate and prepare expense transactions."""
+    """Validate and prepare expense transactions while preserving optional Description."""
     df = df.copy()
     # Normalize column names
     df.columns = (
@@ -19,6 +19,7 @@ def prepare_expenses(df):
             "date": "Date",
             "category": "Category",
             "amount": "Amount",
+            "description": "Description",
         }
     )
 
@@ -29,9 +30,16 @@ def prepare_expenses(df):
             f"Missing required columns: {', '.join(sorted(missing))}"
         )
 
+    # Preserve Description if present, otherwise default to empty string
+    if "Description" in df.columns:
+        df["Description"] = df["Description"].fillna("").astype(str).str.strip()
+    else:
+        df["Description"] = ""
+
     df["Date"] = pd.to_datetime(df["Date"], errors="coerce")
     df["Amount"] = pd.to_numeric(df["Amount"], errors="coerce")
     df = df.dropna(subset=["Date", "Amount"])
+
     # Normalize category names by stripping whitespace
     df["Category"] = (
         df["Category"]
@@ -67,9 +75,10 @@ def get_category_expenses(df):
 
 
 def get_last_month_expenses(df):
-    """Calculate expenses for the previous calendar month."""
+    """Calculate expenses for the latest available month in the dataset."""
     df = prepare_expenses(df)
-    today = pd.Timestamp.today()
-    last_month = today.to_period("M") - 1
-    monthly_df = df[df["Date"].dt.to_period("M") == last_month]
+    if df.empty:
+        return 0.0
+    latest_month = df["Date"].max().to_period("M")
+    monthly_df = df[df["Date"].dt.to_period("M") == latest_month]
     return monthly_df["Amount"].sum()

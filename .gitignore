@@ -4,25 +4,29 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 
-# Local ChromaDB vector store (contains indexed personal documents)
+# Local vector & analytical databases (contain personal financial data)
 chroma_db/
+finance.duckdb
+finance.duckdb.wal
 
 # Personal financial & insurance files
 *.pdf
 *.csv
 *.xlsx
 *.xls
+statements/
+structured_policy.json
+structured_statements.json
 
-# Environment & IDE settings
+# OAuth credentials, tokens & ingestion logs
 .env
+credentials.json
+token.json
+processed_emails.json
+
+# IDE & OS settings
 .vscode/
 .DS_Store
 
 # Allow synthetic portfolio sample data
 !sample_data/*.csv
-structured_policy.json
-# Local validated insurance policy JSON
-structured_policy.json
-
-# Local validated insurance policy JSON
-structured_policy.json

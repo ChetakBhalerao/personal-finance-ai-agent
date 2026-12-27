@@ -1,24 +1,34 @@
 import pandas as pd
-from llm_service import understand_question
 from expense_analyzer import prepare_expenses
+from llm_service import understand_question
+
+
+def _extract_clean_payee(desc: str) -> str:
+    """Extract clean payee/merchant name from Axis UPI/NEFT descriptions."""
+    text = str(desc).strip()
+    # Handle Axis UPI format: UPI/P2A/<ref>/<Payee Name>/<Remark>/<Bank>
+    if text.upper().startswith("UPI/") and text.count("/") >= 3:
+        parts = [p.strip() for p in text.split("/")]
+        if len(parts) >= 4 and parts[3]:
+            return parts[3]
+    return text
 
 
 def ask_finance_agent(question, df, classification=None):
     data = prepare_expenses(df)
     if data.empty:
         return "No valid expense data found."
-    #reuse the classification from Langgraph when available, otherwise classify the question
+
     if classification is not None:
         result = classification
     else:
-        # LLM understands the question
         result = understand_question(question)
+
     intent = result.get("intent")
     category = result.get("category")
     month = result.get("month")
     year = result.get("year")
 
-    # Python calculates the answer
     if intent == "highest_expense_month":
         monthly_totals = (
             data.groupby(data["Date"].dt.to_period("M"))["Amount"]
@@ -36,6 +46,7 @@ def ask_finance_agent(question, df, classification=None):
             f"The month with the highest expenses is {month_name} "
             f"with a total of ₹{highest_amount:,.2f}."
         )
+
     elif intent in ("compare_months", "compare months"):
         try:
             month1 = int(result.get("month1"))
@@ -65,7 +76,6 @@ def ask_finance_agent(question, df, classification=None):
             & (data["Date"].dt.year == year2)
         ]
 
-        # Optional category filter
         if isinstance(category, str) and category.strip():
             category_name = category.strip().casefold()
             first = first[
@@ -87,11 +97,7 @@ def ask_finance_agent(question, df, classification=None):
         total2 = second["Amount"].sum()
 
         difference = total2 - total1
-        percentage = (
-            (difference / total1) * 100
-            if total1 != 0
-            else None
-        )
+        percentage = (difference / total1) * 100 if total1 != 0 else None
 
         name1 = pd.Timestamp(year=year1, month=month1, day=1).strftime("%B %Y")
         name2 = pd.Timestamp(year=year2, month=month2, day=1).strftime("%B %Y")
@@ -124,7 +130,6 @@ def ask_finance_agent(question, df, classification=None):
 
         return answer
 
-
     elif intent == "monthly_expense":
         try:
             month = int(month)
@@ -132,7 +137,7 @@ def ask_finance_agent(question, df, classification=None):
                 return "Please specify a valid month."
 
             if year is None:
-                year = pd.Timestamp.today().year
+                year = int(data["Date"].dt.year.max())
             else:
                 year = int(year)
 
@@ -165,13 +170,11 @@ def ask_finance_agent(question, df, classification=None):
         )
 
     elif intent == "last_month_expense":
-        last_month = pd.Timestamp.today().to_period("M") - 1
-        filtered = data[data["Date"].dt.to_period("M") == last_month]
+        latest_period = data["Date"].max().to_period("M")
+        filtered = data[data["Date"].dt.to_period("M") == latest_period]
         total = filtered["Amount"].sum()
-        return (
-            f"Your expenses for {last_month} "
-            f"were ₹{total:,.2f}."
-        )
+        month_label = pd.Timestamp(latest_period.start_time).strftime("%B %Y")
+        return f"Your expenses for {month_label} were ₹{total:,.2f}."
 
     elif intent == "total_expense":
         total = data["Amount"].sum()
@@ -196,23 +199,74 @@ def ask_finance_agent(question, df, classification=None):
             return "Please specify an expense category."
 
         filtered = data[
-            data["Category"]
-            .astype(str)
-            .str.casefold()
+            data["Category"].astype(str).str.casefold()
             == category.strip().casefold()
         ]
         if filtered.empty:
             return f"No expenses found for category '{category}'."
 
         total = filtered["Amount"].sum()
-        return (
-            f"Your total spending on {category} "
-            f"is ₹{total:,.2f}."
+        return f"Your total spending on {category} is ₹{total:,.2f}."
+
+    elif intent == "payee_lookup":
+        payee = result.get("payee")
+        filtered = data.copy()
+
+        if month is not None:
+            try:
+                m_int = int(month)
+                y_int = (
+                    int(year)
+                    if year is not None
+                    else int(filtered["Date"].dt.year.max())
+                )
+                filtered = filtered[
+                    (filtered["Date"].dt.month == m_int)
+                    & (filtered["Date"].dt.year == y_int)
+                ]
+            except (TypeError, ValueError):
+                pass
+
+        if isinstance(payee, str) and payee.strip():
+            query_name = payee.strip()
+            matches = filtered[
+                filtered["Description"].str.contains(
+                    query_name, case=False, na=False, regex=False
+                )
+            ]
+            if matches.empty:
+                return f"No transactions found matching '{query_name}'."
+
+            total = matches["Amount"].sum()
+            lines = [
+                f"- {row['Date'].strftime('%d-%b-%Y')}: ₹{row['Amount']:,.2f} ({row['Description']})"
+                for _, row in matches.sort_values("Date").iterrows()
+            ]
+            return (
+                f"You paid **₹{total:,.2f}** across {len(matches)} transaction(s) matching **{query_name}**:\n\n"
+                + "\n".join(lines)
+            )
+
+        has_desc = filtered[filtered["Description"].str.strip() != ""].copy()
+        if has_desc.empty:
+            return "No payee descriptions available in the loaded transactions."
+
+        has_desc["CleanPayee"] = has_desc["Description"].apply(_extract_clean_payee)
+        grouped = (
+            has_desc.groupby("CleanPayee")["Amount"]
+            .agg(["count", "sum"])
+            .sort_values("sum", ascending=False)
+            .head(10)
         )
+        lines = [
+            f"- **{payee_name}**: ₹{row['sum']:,.2f} ({int(row['count'])} txn)"
+            for payee_name, row in grouped.iterrows()
+        ]
+        return "Top payees/merchants:\n\n" + "\n".join(lines)
 
     else:
         return (
             "I couldn't understand that question yet. "
             "Try asking about total expenses, last month's "
-            "expenses, or spending by category."
+            "expenses, spending by category, or who you paid."
         )

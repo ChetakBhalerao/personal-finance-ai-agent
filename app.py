@@ -8,12 +8,14 @@ from expense_analyzer import (
     get_last_month_expenses,
     get_monthly_expenses,
 )
+from gmail_fetcher import fetch_bank_statements
 from insurance_rag import (
-    ask_insurance_question,
     collection,
     index_insurance_document,
 )
 from pii_masking import mask_sensitive_data
+from statement_loader import get_combined_expense_df, load_statements_summary
+from statement_parser import parse_all_downloaded_statements
 
 st.set_page_config(
     page_title="Personal Finance AI Agent",
@@ -37,16 +39,28 @@ with st.sidebar:
         ["Dashboard", "Upload Documents", "AI Assistant"],
     )
 
+    st.divider()
+    st.subheader("Gmail Statement Sync")
+    if st.button("Sync Axis Statements"):
+        with st.spinner("Fetching & parsing statements from Gmail..."):
+            downloaded = fetch_bank_statements(banks=["axis"], max_results=5)
+            parsed = parse_all_downloaded_statements()
+        st.success(
+            f"Fetched {len(downloaded)} new | {len(parsed)} statement(s) ready."
+        )
+
 # Dashboard
 if page == "Dashboard":
     st.header("Financial Dashboard")
+    stmt_summary = load_statements_summary()
+    combined_df = get_combined_expense_df(st.session_state.get("expense_df"))
 
     col1, col2, col3 = st.columns(3)
 
     with col1:
-        if "expense_df" in st.session_state:
+        if not combined_df.empty:
             try:
-                last_month_val = get_last_month_expenses(st.session_state["expense_df"])
+                last_month_val = get_last_month_expenses(combined_df)
                 st.metric("Last Month Expenses", f"₹{last_month_val:,.2f}")
             except ValueError:
                 st.metric("Last Month Expenses", "₹0")
@@ -54,7 +68,10 @@ if page == "Dashboard":
             st.metric("Last Month Expenses", "₹0")
 
     with col2:
-        st.metric("Credit Card Outstanding", "₹0")
+        st.metric(
+            "Credit Card Outstanding",
+            f"₹{stmt_summary['cc_outstanding']:,.2f}",
+        )
 
     with col3:
         st.metric("Indexed Insurance Chunks", f"{collection.count()}")
@@ -62,22 +79,20 @@ if page == "Dashboard":
     st.divider()
     st.subheader("Expense Analytics")
 
-    if "expense_df" in st.session_state:
-        df = st.session_state["expense_df"]
-
+    if not combined_df.empty:
         try:
-            monthly_expenses = get_monthly_expenses(df)
+            monthly_expenses = get_monthly_expenses(combined_df)
             st.subheader("Monthly Expense Trend")
             st.line_chart(monthly_expenses.set_index("Month")["Amount"])
 
-            category_expenses = get_category_expenses(df)
+            category_expenses = get_category_expenses(combined_df)
             st.subheader("Category-wise Expenses")
             st.bar_chart(category_expenses.set_index("Category")["Amount"])
 
         except ValueError as error:
             st.error(str(error))
     else:
-        st.info("Upload an expense file in 'Upload Documents' to view analytics.")
+        st.info("Sync Gmail statements or upload an expense file to view analytics.")
 
 
 # Document Upload
@@ -152,13 +167,19 @@ elif page == "AI Assistant":
         "(ChromaDB + Ollama) from one interface."
     )
 
+    combined_df = get_combined_expense_df(st.session_state.get("expense_df"))
+    stmt_summary = load_statements_summary()
+
     # Status indicators for loaded sources
     col1, col2 = st.columns(2)
     with col1:
-        if "expense_df" in st.session_state:
-            st.info(f"Expense Sheet Ready ({len(st.session_state['expense_df'])} rows)")
+        if not combined_df.empty:
+            st.info(
+                f"Expense Data Ready ({len(combined_df)} rows across "
+                f"{stmt_summary['statement_count']} statement(s))"
+            )
         else:
-            st.warning("No Expense Sheet uploaded yet")
+            st.warning("No Expense Sheet or Parsed Statements loaded yet")
     with col2:
         indexed_chunks = collection.count()
         if indexed_chunks > 0:
@@ -168,7 +189,7 @@ elif page == "AI Assistant":
 
     question = st.text_input(
         "Ask your question",
-        placeholder="e.g., What were my expenses last month? OR What is the total family floater sum insured?",
+        placeholder="e.g., How much did I pay Chetak? OR What were my expenses in October 2026?",
     )
 
     if st.button("Ask"):
@@ -177,8 +198,7 @@ elif page == "AI Assistant":
         else:
             try:
                 with st.spinner("Classifying intent and routing via LangGraph..."):
-                    df = st.session_state.get("expense_df")
-                    result = run_finance_agent(question, df=df)
+                    result = run_finance_agent(question, df=combined_df)
 
                 st.caption(
                     f"Detected Intent: `{result['intent']}` | "

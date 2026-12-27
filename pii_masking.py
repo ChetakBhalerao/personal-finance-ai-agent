@@ -21,7 +21,7 @@ _pan_recognizer = PatternRecognizer(
         Pattern(
             name="in_pan_pattern",
             regex=r"\b[A-Z]{5}[0-9]{4}[A-Z]\b",
-            score=0.95,
+            score=1.0,
         )
     ],
 )
@@ -91,6 +91,7 @@ _pincode_recognizer = PatternRecognizer(
         "chennai",
     ],
 )
+
 # Common Indian street, housing society, flat, sector, and landmark address lines
 _address_line_recognizer = PatternRecognizer(
     supported_entity="IN_ADDRESS",
@@ -109,6 +110,28 @@ _address_line_recognizer = PatternRecognizer(
     ],
 )
 
+_upi_id_recognizer = PatternRecognizer(
+    supported_entity="IN_UPI_ID",
+    patterns=[
+        Pattern(
+            name="in_upi_vpa_pattern",
+            regex=r"\b[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}\b",
+            score=0.95,
+        )
+    ],
+)
+
+_bank_account_recognizer = PatternRecognizer(
+    supported_entity="IN_BANK_ACCOUNT",
+    patterns=[
+        Pattern(
+            name="masked_or_full_account_pattern",
+            regex=r"(?<![A-Za-z0-9])(?:[Xx*]{4,}\d{3,6}|\d{9,18}|[A-Z]{2,5}\d{10,16})(?![A-Za-z0-9])",
+            score=0.92,
+        )
+    ],
+)
+
 # Initialize Analyzer once at module load
 _analyzer = AnalyzerEngine(nlp_engine=_nlp_engine, supported_languages=["en"])
 for _recognizer in (
@@ -118,6 +141,8 @@ for _recognizer in (
     _card_or_policy_recognizer,
     _pincode_recognizer,
     _address_line_recognizer,
+    _upi_id_recognizer,
+    _bank_account_recognizer,
 ):
     _analyzer.registry.add_recognizer(_recognizer)
 
@@ -127,6 +152,8 @@ _anonymizer = AnonymizerEngine()
 _DOMAIN_ALLOW_LIST = [
     "INR",
     "Rs",
+    "PAN",
+    "Aadhaar",
     "Family Floater",
     "Base Sum Insured",
     "Sum Insured",
@@ -148,9 +175,7 @@ _DOMAIN_ALLOW_LIST = [
     "Annexure I",
 ]
 
-_TARGET_ENTITIES = [
-    "PERSON",
-    "LOCATION",
+_STRUCTURED_POLICY_ENTITIES = [
     "EMAIL_ADDRESS",
     "IN_PAN",
     "IN_AADHAAR",
@@ -158,6 +183,11 @@ _TARGET_ENTITIES = [
     "IN_CARD_OR_ID",
     "IN_PINCODE",
     "IN_ADDRESS",
+]
+
+_NER_POLICY_ENTITIES = [
+    "PERSON",
+    "LOCATION",
 ]
 
 _OPERATORS = {
@@ -172,9 +202,65 @@ _OPERATORS = {
     "IN_ADDRESS": OperatorConfig("replace", {"new_value": "[MASKED_ADDRESS]"}),
 }
 
+_STATEMENT_ENTITIES = [
+    "IN_UPI_ID",
+    "IN_BANK_ACCOUNT",
+    "IN_CARD_OR_ID",
+    "IN_PAN",
+    "IN_AADHAAR",
+    "IN_MOBILE",
+]
+
+_STATEMENT_OPERATORS = {
+    "IN_UPI_ID": OperatorConfig("replace", {"new_value": "[MASKED_UPI]"}),
+    "IN_BANK_ACCOUNT": OperatorConfig("replace", {"new_value": "[MASKED_ACCOUNT]"}),
+    "IN_CARD_OR_ID": OperatorConfig("replace", {"new_value": "[MASKED_REF]"}),
+    "IN_PAN": OperatorConfig("replace", {"new_value": "[MASKED_PAN]"}),
+    "IN_AADHAAR": OperatorConfig("replace", {"new_value": "[MASKED_AADHAAR]"}),
+    "IN_MOBILE": OperatorConfig("replace", {"new_value": "[MASKED_MOBILE]"}),
+}
+
 
 def mask_sensitive_data(text):
-    """Detect and mask person names, Indian addresses, emails, and ID numbers locally."""
+    """Detect and mask structured IDs first, then person names and locations locally."""
+    if text is None:
+        return ""
+
+    text = str(text)
+    if not text.strip():
+        return text
+
+    # Pass 1: Mask deterministic regex IDs so spaCy NER never swallows PAN/Aadhaar tokens into PERSON
+    id_results = _analyzer.analyze(
+        text=text,
+        entities=_STRUCTURED_POLICY_ENTITIES,
+        language="en",
+        allow_list=_DOMAIN_ALLOW_LIST,
+        score_threshold=0.65,
+    )
+    step1_text = _anonymizer.anonymize(
+        text=text,
+        analyzer_results=id_results,
+        operators=_OPERATORS,
+    ).text
+
+    # Pass 2: Mask remaining PERSON and LOCATION entities via spaCy NER
+    ner_results = _analyzer.analyze(
+        text=step1_text,
+        entities=_NER_POLICY_ENTITIES,
+        language="en",
+        allow_list=_DOMAIN_ALLOW_LIST,
+        score_threshold=0.65,
+    )
+    return _anonymizer.anonymize(
+        text=step1_text,
+        analyzer_results=ner_results,
+        operators=_OPERATORS,
+    ).text
+
+
+def mask_statement_description(text: str) -> str:
+    """Mask UPI IDs, account numbers, and reference IDs while preserving payee/merchant names."""
     if text is None:
         return ""
 
@@ -184,15 +270,14 @@ def mask_sensitive_data(text):
 
     results = _analyzer.analyze(
         text=text,
-        entities=_TARGET_ENTITIES,
+        entities=_STATEMENT_ENTITIES,
         language="en",
-        allow_list=_DOMAIN_ALLOW_LIST,
         score_threshold=0.65,
     )
 
     anonymized = _anonymizer.anonymize(
         text=text,
         analyzer_results=results,
-        operators=_OPERATORS,
+        operators=_STATEMENT_OPERATORS,
     )
     return anonymized.text
